@@ -5,7 +5,7 @@ Donate link: https://sonaar.io
 Requires at least: 4.7
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 5.17.2
+Stable tag: 5.17.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -344,6 +344,14 @@ Yes, with the pro version, you can click on the 'Add to Favorite' icon to store 
 10. Shortcode Builder: Create, Import and Customize audio players using shortcodes in real-time
 
 == Changelog ==
+= 5.17.3 =
+Release Date: 2026-12-07
+
+- Security: Validated button_animation shortcode values and escaped play button classes to prevent HTML injection
+- Security: Fixed stored XSS via the progress_bar_style shortcode attribute
+- Security: Fixed stored XSS via the feed_img shortcode attribute and sanitized slider artwork URLs
+- Fix: Restored player rendering in third-party AJAX templates while preserving audio metadata access checks
+
 = 5.17.2 =
 Release Date: 2026-11-26
 
@@ -357,8 +365,8 @@ Release Date: 2026-11-24
 = 5.17 =
 Release Date: 2026-11-24
 
-- Security: Enforced WordPress visibility and password protection for playlists
-- Security: Enforced WordPress access checks for track notes loaded via AJAX
+- Security: Enforced WordPress visibility and password protection for playlists. Thanks to Respect for reporting this issue.
+- Security: Enforced WordPress access checks for track notes loaded via AJAX. Thanks to Respect for reporting this issue.
 - Security: Updated the bundled CMB2 library to 2.13.5, including security fixes. Requires PHP 7.4 or later.
 - Fix: Purchased audio files now take priority over role-based previews for customers who purchased the track
 - Fix: Improved license registration and preserved saved license keys during temporary connection issues

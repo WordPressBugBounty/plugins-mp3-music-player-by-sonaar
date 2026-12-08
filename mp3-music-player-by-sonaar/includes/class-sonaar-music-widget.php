@@ -68,13 +68,16 @@ class Sonaar_Music_Widget extends WP_Widget{
     */
     public function widget ( $args, $instance ){
             $instance = apply_filters( 'srmp3_add_shortcode_params', $instance );
-            // AJAX can supply the entire instance. Only reuse meta sources that
-            // were explicitly exposed by a server-rendered player.
+            // Pro's public AJAX handler supplies the instance from the request.
+            // Third-party AJAX templates still build their instances server-side.
             if ( ! $this->authorize_audio_meta_source( $instance ) ) {
                 wp_send_json_error( array( 'message' => 'Invalid audio meta source.' ), 403 );
                 return;
             }
             $this->shortcodeParams = wp_parse_args( (array) $instance, self::$widget_defaults );
+            if ( isset( $this->shortcodeParams['button_animation'] ) ) {
+                $this->shortcodeParams['button_animation'] = $this->sanitize_button_animation( $this->shortcodeParams['button_animation'] );
+            }
             $this->sr_playlist_cpt =  (defined( 'SR_PLAYLIST_CPT' )) ? SR_PLAYLIST_CPT : 'sr_playlist';
             $widget_id = (isset($this->shortcodeParams['id']))? $this->shortcodeParams['id']: $args["widget_id"];
             $widget_id = sanitize_key($widget_id);
@@ -506,7 +509,7 @@ class Sonaar_Music_Widget extends WP_Widget{
             }
 
             $hide_progressbar = filter_var(( isset( $this->shortcodeParams['hide_progressbar'] ) )? $this->shortcodeParams['hide_progressbar']: false, FILTER_VALIDATE_BOOLEAN);
-            $progress_bar_style = ( isset( $this->shortcodeParams['progress_bar_style'] ) && $this->shortcodeParams['progress_bar_style'] != 'default') ? $this->shortcodeParams['progress_bar_style'] : false; 
+            $progress_bar_style = $this->sanitize_progress_bar_style( isset( $this->shortcodeParams['progress_bar_style'] ) ? $this->shortcodeParams['progress_bar_style'] : false );
             $playerSpectrum = ($spectro) ? true : false;
 
             $showControlOnHover = ( isset( $this->shortcodeParams['show_control_on_hover'] ) && $this->shortcodeParams['show_control_on_hover'] == 'true' ) ?  true : false ;
@@ -1576,8 +1579,13 @@ class Sonaar_Music_Widget extends WP_Widget{
                     $slideTrackPos = $playlist['tracks'][$trackIndex]['track_pos'];
                     $slideArtwork = $playlist['tracks'][$trackIndex]['poster'];
                 }
+                // Artwork can come from shortcode attributes as well as post metadata.
+                $artwork_url = is_string( $slideArtwork ) ? esc_url_raw( html_entity_decode( $slideArtwork, ENT_QUOTES, 'UTF-8' ), array( 'http', 'https' ) ) : '';
+                // Keep URL punctuation from terminating CSS url() or splitting safe CSS rules.
+                $artwork_url = str_replace( array( '(', ')', ';' ), array( '%28', '%29', '%3B' ), $artwork_url );
+                $artwork_style = safecss_filter_attr( 'background-image: url("' . $artwork_url . '");' );
                 $slideClasses = 'swiper-slide';
-                $widgetPart_slider .= '<div class="' . $slideClasses . '" data-post-id="' . $slidePostId . '" data-track-pos="' . $slideTrackPos . '" data-slide-id="' . $slideId . '" data-slide-id="' . $slideId . '" data-slide-index="' . $index . '"><div class="srp_swiper-album-art" style="background-image:url(' . $slideArtwork . ')"><div class="srp_swiper_overlay"></div>'; 
+                $widgetPart_slider .= '<div class="' . $slideClasses . '" data-post-id="' . $slidePostId . '" data-track-pos="' . $slideTrackPos . '" data-slide-id="' . $slideId . '" data-slide-id="' . $slideId . '" data-slide-index="' . $index . '"><div class="srp_swiper-album-art" style="' . esc_attr( $artwork_style ) . '"><div class="srp_swiper_overlay"></div>';
 
                 $widgetPart_slider .= '<div class="srp_swiper-control"><div role="button" tabindex="0" class="srp_play" aria-label="Play"><i class="sricon-play"></i></div></div>';
                 //$widgetPart_slider .= ( $slideArtwork != '')? '<img alt="album-art" src="' .  $slideArtwork . '">' : '';
@@ -1705,7 +1713,7 @@ class Sonaar_Music_Widget extends WP_Widget{
         $tracklist_datas .= (isset($this->shortcodeParams['tracklist_soundwave_bar_gap'])) ? ' data-wave-bar-gap="' . esc_attr($this->shortcodeParams['tracklist_soundwave_bar_gap']) . '"' : '';
         $tracklist_datas .= (isset($this->shortcodeParams['tracklist_soundwave_line_cap']) ) ? ' data-wave-line-cap="' . esc_attr($this->shortcodeParams['tracklist_soundwave_line_cap']) . '"' : '';
         
-        $widgetPart_tracklist = ($playerWidgetTemplate == 'skin_boxed_tracklist' && $trackNumber <= 1 && isset($this->shortcodeParams['one_track_boxed_hide_tracklist']) && $this->shortcodeParams['one_track_boxed_hide_tracklist'] == "true") ? '<div class="playlist' . $tracklistClass . '" ' . $tracklist_datas . ' id="playlist_'. $widget_id .'" style="display:none;">' : '<div class="playlist' . $tracklistClass . '" ' . $tracklist_datas . ' id="playlist_'. $widget_id .'">';
+        $widgetPart_tracklist = ($playerWidgetTemplate == 'skin_boxed_tracklist' && $trackNumber <= 1 && isset($this->shortcodeParams['one_track_boxed_hide_tracklist']) && $this->shortcodeParams['one_track_boxed_hide_tracklist'] == "true") ? '<div class="playlist' . esc_attr( $tracklistClass ) . '" ' . $tracklist_datas . ' id="playlist_'. $widget_id .'" style="display:none;">' : '<div class="playlist' . esc_attr( $tracklistClass ) . '" ' . $tracklist_datas . ' id="playlist_'. $widget_id .'">';
         $widgetPart_tracklist .= (!$hide_album_title && $playerWidgetTemplate == 'skin_float_tracklist') ? $widgetPart_title : '' ;
         $widgetPart_tracklist .= ($hide_album_subtitle || $playerWidgetTemplate == 'skin_boxed_tracklist') ? '' : $widgetPart_subtitle;
         $widgetPart_tracklist .= ( ($showPublishDate || $this->getOptionValue('show_meta_duration') || $this->getOptionValue('show_tracks_count')) && $playerWidgetTemplate == 'skin_float_tracklist') ? $widgetPart_meta : '';
@@ -1734,7 +1742,7 @@ class Sonaar_Music_Widget extends WP_Widget{
         if($displayControlArtwork){
             $widgetPart_playButton = '';
         }else{
-            $extraClass = ( isset( $this->shortcodeParams['button_animation'] ) )?' srp-elementor-animation elementor-animation-' . $this->shortcodeParams['button_animation'] :'';
+            $extraClass = ( ! empty( $this->shortcodeParams['button_animation'] ) )?' srp-elementor-animation elementor-animation-' . $this->shortcodeParams['button_animation'] :'';
             $extraClassForlabelOnly = ( $this->getOptionValue( 'use_play_label_with_icon', false ) )?' sricon-play':''; 
 
             $extraStyle = ''; 
@@ -1743,12 +1751,12 @@ class Sonaar_Music_Widget extends WP_Widget{
           
     
             $widgetPart_playButton = ( $usePlayLabel ) ? '
-            <div class="srp-play-button play srp-play-button-label-container' . $extraClass . $extraClassForlabelOnly . '" href="#" style="' . esc_attr( $extraStyle ) . '">
+            <div class="srp-play-button play srp-play-button-label-container' . esc_attr( $extraClass . $extraClassForlabelOnly ) . '" href="#" style="' . esc_attr( $extraStyle ) . '">
                 <div role="button" tabindex="0" class="srp-play-button-label" aria-label="Play">' . esc_html($labelPlayTxt) .'</div>
                 <div role="button" tabindex="0" class="srp-pause-button-label" aria-label="Pause">' . esc_html($labelPauseTxt) .'</div>
             </div>'
             :'
-            <div role="button" tabindex="0" class="srp-play-button play' . $extraClass . '" href="#" aria-label="Play">
+            <div role="button" tabindex="0" class="srp-play-button play' . esc_attr( $extraClass ) . '" href="#" aria-label="Play">
                 <i class="sricon-play"></i>
                 <div class="srp-play-circle"></div>
             </div>';
@@ -1798,7 +1806,7 @@ class Sonaar_Music_Widget extends WP_Widget{
         $miniPlayer_datas .= (isset($this->shortcodeParams['wave_bar_gap'])) ? ' data-wave-bar-gap="' . esc_attr($this->shortcodeParams['wave_bar_gap']) . '"' : '';
         $miniPlayer_datas .= (isset($this->shortcodeParams['wave_fadein'])) ? ' data-wave-fadein="' . esc_attr($this->shortcodeParams['wave_fadein']) . '"' : '';
         $miniPlayer_datas .= (isset($this->shortcodeParams['wave_line_cap']) ) ? ' data-wave-line-cap="' . esc_attr($this->shortcodeParams['wave_line_cap']) . '"' : '';
-        $widgetPart_main = '<div class="album-player' . $miniPlayerClass . '"' . $miniPlayer_datas . '>';
+        $widgetPart_main = '<div class="album-player' . esc_attr( $miniPlayerClass ) . '"' . $miniPlayer_datas . '>';
 
         $widgetPart_main .= $miniPlayer_metas;
         $widgetPart_main .= ( !$hide_album_subtitle && $playerWidgetTemplate == 'skin_boxed_tracklist') ? $widgetPart_subtitle : '';
@@ -3051,6 +3059,32 @@ class Sonaar_Music_Widget extends WP_Widget{
         return ($ip & $mask) === $subnet;
     }
     
+    /** Accept only the explicit waveform styles offered by the shortcode builder. */
+    private function sanitize_progress_bar_style( $style ) {
+        // Default and invalid values use the site's waveform setting.
+        return in_array( $style, array( 'mediaElement', 'simplebar' ), true ) ? $style : false;
+    }
+
+    /** Accept only registered hover animations, each represented by one class. */
+    private function sanitize_button_animation( $animation ) {
+        if ( ! is_string( $animation ) || ! preg_match( '/\A[a-zA-Z0-9_-]+\z/', $animation ) ) {
+            return '';
+        }
+        // Keep standard shortcode animations available without Elementor.
+        $allowed = array(
+            'grow', 'shrink', 'pulse', 'pulse-grow', 'pulse-shrink', 'push', 'pop',
+            'bounce-in', 'bounce-out', 'rotate', 'grow-rotate', 'float', 'sink',
+            'bob', 'hang', 'skew', 'skew-forward', 'skew-backward',
+            'wobble-vertical', 'wobble-horizontal', 'wobble-to-bottom-right',
+            'wobble-to-top-right', 'wobble-top', 'wobble-bottom', 'wobble-skew',
+            'buzz', 'buzz-out',
+        );
+        if ( class_exists( '\Elementor\Control_Hover_Animation' ) ) {
+            $allowed = array_merge( $allowed, array_keys( \Elementor\Control_Hover_Animation::get_animations() ) );
+        }
+        return in_array( $animation, $allowed, true ) ? $animation : '';
+    }
+
     /**
      * Sign a flat set of source parameters using the site's secret, not a
      * public visitor nonce. Stable signatures also work with cached pages.
@@ -3083,8 +3117,13 @@ class Sonaar_Music_Widget extends WP_Widget{
         if ( false === $signature ) {
             return false;
         }
-        $is_dynamic_request = wp_doing_ajax() || ( defined( 'REST_REQUEST' ) && REST_REQUEST );
-        if ( $is_dynamic_request && ! current_user_can( 'manage_options' ) ) {
+        // Check the executing WordPress hooks, not a client-supplied action or
+        // the global AJAX flag used by third-party template renderers.
+        // Keep REST conservative: block attributes may come from request data.
+        $requires_signature = doing_action( 'wp_ajax_load_ajax_player' )
+            || doing_action( 'wp_ajax_nopriv_load_ajax_player' )
+            || ( defined( 'REST_REQUEST' ) && REST_REQUEST );
+        if ( $requires_signature && ! current_user_can( 'manage_options' ) ) {
             $provided = $instance['audio_meta_source_signature'] ?? '';
             return is_string( $provided ) && hash_equals( $signature, $provided );
         }
@@ -4388,7 +4427,9 @@ class Sonaar_Music_Widget extends WP_Widget{
                         $album_tracks[$i]["peakFile"] = $peakFileUrl;
                     }
                     $album_tracks[$i]["album_title"] = '';
-                    $album_tracks[$i]["poster"] = ( $thumb_url )? urldecode($thumb_url) : $artwork;
+                    // Sanitize after decoding, so encoded quotes cannot bypass URL cleaning.
+                    $poster_url = ( $thumb_url ) ? urldecode($thumb_url) : $artwork;
+                    $album_tracks[$i]["poster"] = is_string( $poster_url ) ? esc_url_raw( html_entity_decode( $poster_url, ENT_QUOTES, 'UTF-8' ), array( 'http', 'https' ) ) : '';
                     $album_tracks[$i]["release_date"] = false;
                     $album_tracks[$i]["song_store_list"] ='';
                     $album_tracks[$i]["has_song_store"] = false;
